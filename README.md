@@ -235,6 +235,70 @@ agent/
 
 ---
 
+## Future Work
+
+### Dynamic Call History with Database Storage
+
+The current call history uses static mock data. To make it fully dynamic, the following changes are planned:
+
+#### 1. Database Setup (SQLite + SQLAlchemy)
+
+Add a `calls` table to persist every conversation:
+
+```
+calls
+├── id              (primary key)
+├── conversation_id (from ElevenLabs)
+├── caller          (phone number or "Browser")
+├── status          (completed / missed)
+├── sentiment       (positive / neutral / negative)
+├── summary         (AI-generated summary)
+├── duration_secs   (integer)
+├── transcript      (JSON — full message history)
+├── created_at      (timestamp)
+```
+
+Dependencies to add: `sqlalchemy`, `aiosqlite`
+
+#### 2. Storing Conversation Data
+
+Two approaches to capture call data into the database:
+
+**Option A — ElevenLabs Webhook (Recommended)**
+
+ElevenLabs can send a POST request to your server every time a conversation ends. This is real-time and requires no polling.
+
+1. In ElevenLabs agent settings → **Webhooks** tab, set the URL to:
+   ```
+   https://your-domain.com/api/webhook/conversation-ended
+   ```
+2. Add a `POST /api/webhook/conversation-ended` route in `app.py` that receives the payload (conversation ID, transcript, analysis with sentiment and summary, duration) and writes it to the database.
+
+**Option B — Poll ElevenLabs API**
+
+After each browser call ends, the frontend calls a backend endpoint which fetches the conversation details from the ElevenLabs API and stores them:
+
+```
+Browser call ends → JS calls /api/save-conversation/{id} →
+  Backend fetches details from ElevenLabs → Writes to DB
+```
+
+#### 3. Serving Real Data to the Frontend
+
+- Replace the existing `/api/conversations` route to read from the local database instead of proxying ElevenLabs
+- Add a `GET /api/calls` endpoint that returns paginated, filterable call records
+- The frontend `app.js` replaces the `mockCalls` array with a `fetch("/api/calls")` call
+
+#### Data Flow Summary
+
+```
+Customer calls → ElevenLabs handles conversation →
+  Webhook fires → POST /api/webhook route → Writes to SQLite →
+  Frontend fetches GET /api/calls → Renders real data in table
+```
+
+---
+
 ## License
 
 MIT
